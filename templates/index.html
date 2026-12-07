@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Trends</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --tx:#e6edf3; --mut:#8b949e; --ac:#2f81f7; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--tx); }
+  header { padding:16px 24px; border-bottom:1px solid var(--bd); display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:20px; }
+  .meta { color:var(--mut); font-size:13px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  button, a.btn { background:var(--ac); color:#fff; border:0; padding:8px 14px; border-radius:6px; cursor:pointer; text-decoration:none; font-size:14px; }
+  a.btn.sec { background:var(--card); border:1px solid var(--bd); }
+  main { padding:24px; max-width:1300px; margin:auto; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tab { background:var(--card); border:1px solid var(--bd); color:var(--tx); }
+  .tab.active { background:var(--ac); border-color:var(--ac); }
+  input { width:100%; padding:10px; margin-bottom:12px; background:var(--card); border:1px solid var(--bd); border-radius:6px; color:var(--tx); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--bd); border-radius:8px; overflow:hidden; }
+  th, td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--bd); font-size:14px; vertical-align:top; }
+  th { color:var(--mut); cursor:pointer; user-select:none; white-space:nowrap; }
+  tr:hover td { background:#1c2128; }
+  a { color:var(--ac); text-decoration:none; }
+  .num { text-align:right; white-space:nowrap; }
+  .err { color:#f85149; }
+  .wrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>⭐ GitHub Trends</h1>
+    <div class="meta" id="meta">Chargement…</div>
+  </div>
+  <div class="actions">
+    <button id="refresh">🔄 Rafraîchir maintenant</button>
+    <a class="btn sec" href="/export.csv">CSV</a>
+    <a class="btn sec" href="/export.md">Markdown</a>
+  </div>
+</header>
+<main>
+  <div class="tabs">
+    <button class="tab active" data-t="nouveau">🆕 Nouveaux repos (&lt; {{ window }} h)</button>
+    <button class="tab" data-t="top">🏆 Top étoiles (&gt; {{ min_stars }})</button>
+  </div>
+  <input id="filter" placeholder="Filtrer (nom, langage, description)…">
+  <div class="wrap">
+  <table>
+    <thead><tr>
+      <th data-k="nom">Repo</th><th data-k="etoiles" class="num">⭐</th><th data-k="forks" class="num">Forks</th>
+      <th data-k="langage">Langage</th><th data-k="cree_le">Créé le</th><th data-k="description">Description</th>
+    </tr></thead>
+    <tbody id="body"></tbody>
+  </table>
+  </div>
+</main>
+<script>
+let data = {nouveau: [], top: []}, tab = 'nouveau', sortK = 'etoiles', sortDir = -1;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function render() {
+  const f = document.getElementById('filter').value.toLowerCase();
+  let rows = data[tab].filter(r => (r.nom + r.langage + r.description).toLowerCase().includes(f));
+  rows.sort((a, b) => (a[sortK] > b[sortK] ? 1 : -1) * sortDir);
+  document.getElementById('body').innerHTML = rows.map(r => `<tr>
+    <td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.nom)}</a></td>
+    <td class="num">${r.etoiles.toLocaleString('fr-FR')}</td>
+    <td class="num">${r.forks.toLocaleString('fr-FR')}</td>
+    <td>${esc(r.langage)}</td><td>${esc(r.cree_le)}</td><td>${esc(r.description)}</td></tr>`).join('')
+    || '<tr><td colspan="6">Aucune donnée (première collecte en cours…)</td></tr>';
+}
+
+async function load() {
+  const j = await (await fetch('/api/repos')).json();
+  data = j;
+  const s = j.state;
+  document.getElementById('meta').innerHTML =
+    `Dernière MAJ : ${esc(s.last_run || '—')} · Auto toutes les ${j.interval_hours} h` +
+    (s.running ? ' · ⏳ collecte en cours' : '') +
+    (s.last_error ? ` · <span class="err">Erreur : ${esc(s.last_error)}</span>` : '');
+  render();
+}
+
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); tab = b.dataset.t; render();
+});
+document.querySelectorAll('th').forEach(th => th.onclick = () => {
+  const k = th.dataset.k; sortDir = (sortK === k) ? -sortDir : -1; sortK = k; render();
+});
+document.getElementById('filter').oninput = render;
+document.getElementById('refresh').onclick = async () => {
+  await fetch('/api/refresh', {method: 'POST'});
+  document.getElementById('meta').textContent = '⏳ Collecte lancée…';
+  setTimeout(load, 4000);
+};
+load(); setInterval(load, 60000);
+</script>
+</body>
+</html>

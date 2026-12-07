@@ -1,0 +1,18 @@
+services:
+  github-trends:
+    build: .
+    container_name: github-trends
+    restart: unless-stopped
+    ports:
+      - "8120:8000"
+    environment:
+      INTERVAL_HOURS: "3"
+      NEW_WINDOW_HOURS: "24"
+      NB_RESULTS: "50"
+      MIN_STARS_TOP: "50000"
+      # GITHUB_TOKEN: "ghp_xxx"   # optionnel : augmente la limite de l'API
+    volumes:
+      - github_trends_data:/data
+
+volumes:
+  github_trends_data:
